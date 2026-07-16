@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Daily Hue</title>
+<style>
+  :root {
+    --bg: #14161c;
+    --panel: #1e222b;
+    --ink: #f2f3f7;
+    --muted: #9aa1b2;
+    --accent: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100%;
+    padding: 24px 16px 48px;
+  }
+  main {
+    width: 100%;
+    max-width: 440px;
+  }
+  h1 {
+    font-size: 1.9rem;
+    margin: 0 0 2px;
+    letter-spacing: 0.02em;
+  }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.9rem; }
+
+  .swatches {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .swatch {
+    flex: 1;
+    border-radius: 14px;
+    height: 118px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 8px 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    color: #fff;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+  }
+
+  .sliders {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 18px 16px 8px;
+    margin-bottom: 16px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .row label {
+    width: 20px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .row .val {
+    width: 40px;
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.9rem;
+  }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+
+  button {
+    font: inherit;
+    font-weight: 700;
+    border: 0;
+    border-radius: 12px;
+    padding: 12px 16px;
+    cursor: pointer;
+    width: 100%;
+  }
+  #guessBtn { background: var(--accent); color: #1a1a1a; }
+  #guessBtn:disabled { opacity: 0.5; cursor: default; }
+
+  #result { margin-top: 18px; display: none; }
+  #result.show { display: block; }
+  .score {
+    font-size: 2.4rem;
+    font-weight: 800;
+    margin: 0;
+  }
+  .verdict { color: var(--muted); margin: 2px 0 14px; }
+  pre#grid {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 14px;
+    margin: 0 0 12px;
+    font-size: 1.05rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  #copyBtn { background: #2f3644; color: var(--ink); }
+  #copyBtn.copied { background: #2e7d5b; }
+  footer { color: var(--muted); font-size: 0.78rem; margin-top: 22px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Daily Hue</h1>
+  <p class="sub">One color a day. Match it with the sliders — no do-overs.</p>
+
+  <div class="swatches">
+    <div class="swatch" id="targetSwatch">mystery</div>
+    <div class="swatch" id="guessSwatch">your mix</div>
+  </div>
+
+  <div class="sliders" id="sliders">
+    <div class="row">
+      <label for="r">R</label>
+      <input type="range" id="r" min="0" max="255" value="128" />
+      <span class="val" id="rVal">128</span>
+    </div>
+    <div class="row">
+      <label for="g">G</label>
+      <input type="range" id="g" min="0" max="255" value="128" />
+      <span class="val" id="gVal">128</span>
+    </div>
+    <div class="row">
+      <label for="b">B</label>
+      <input type="range" id="b" min="0" max="255" value="128" />
+      <span class="val" id="bVal">128</span>
+    </div>
+  </div>
+
+  <button id="guessBtn">Lock in my guess</button>
+
+  <section id="result">
+    <p class="score" id="scoreText"></p>
+    <p class="verdict" id="verdict"></p>
+    <pre id="grid"></pre>
+    <button id="copyBtn">Copy result</button>
+  </section>
+
+  <footer>Comes back with a fresh color every day.</footer>
+</main>
+
+<script src="game.js"></script>
+<script>
+(function () {
+  'use strict';
+  var H = window.DailyHue;
+  var key = H.dateKey(new Date());
+  var target = H.dailyTarget(key);
+  var STORE_KEY = 'daily-hue::' + key;
+
+  var el = function (id) { return document.getElementById(id); };
+  var sliders = { r: el('r'), g: el('g'), b: el('b') };
+  var vals = { r: el('rVal'), g: el('gVal'), b: el('bVal') };
+
+  function guessColor() {
+    return {
+      r: parseInt(sliders.r.value, 10),
+      g: parseInt(sliders.g.value, 10),
+      b: parseInt(sliders.b.value, 10),
+    };
+  }
+  function rgb(c) { return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')'; }
+
+  function refreshGuessSwatch() {
+    var c = guessColor();
+    var s = el('guessSwatch');
+    s.style.background = rgb(c);
+    vals.r.textContent = c.r;
+    vals.g.textContent = c.g;
+    vals.b.textContent = c.b;
+  }
+
+  ['r', 'g', 'b'].forEach(function (ch) {
+    sliders[ch].addEventListener('input', refreshGuessSwatch);
+  });
+
+  function verdictFor(score) {
+    if (score === 100) return 'Flawless. Genuinely.';
+    if (score >= 97) return 'Razor sharp.';
+    if (score >= 90) return 'Great eye.';
+    if (score >= 78) return 'Solid guess.';
+    if (score >= 60) return 'Not bad.';
+    return 'Tomorrow is another color.';
+  }
+
+  function reveal(guess) {
+    el('targetSwatch').style.background = rgb(target);
+    el('targetSwatch').textContent = 'today';
+    var res = H.scoreGuess(guess, target);
+    el('scoreText').textContent = res.score + ' / 100';
+    el('verdict').textContent = verdictFor(res.score);
+    var gridText = H.emojiGrid(guess, target, key);
+    el('grid').textContent = gridText;
+    el('result').classList.add('show');
+    el('guessBtn').disabled = true;
+    ['r', 'g', 'b'].forEach(function (ch) { sliders[ch].disabled = true; });
+
+    el('copyBtn').onclick = function () {
+      var doCopy = navigator.clipboard && navigator.clipboard.writeText
+        ? navigator.clipboard.writeText(gridText)
+        : Promise.reject();
+      doCopy.then(function () {
+        el('copyBtn').textContent = 'Copied!';
+        el('copyBtn').classList.add('copied');
+      }).catch(function () {
+        el('copyBtn').textContent = 'Copy failed — select the grid above';
+      });
+    };
+  }
+
+  el('guessBtn').addEventListener('click', function () {
+    var guess = guessColor();
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(guess));
+    } catch (e) { /* storage may be unavailable; play on regardless */ }
+    reveal(guess);
+  });
+
+  // If already played today, restore that result instead of re-playing.
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+  if (saved && typeof saved.r === 'number') {
+    sliders.r.value = saved.r;
+    sliders.g.value = saved.g;
+    sliders.b.value = saved.b;
+    refreshGuessSwatch();
+    reveal(saved);
+  } else {
+    refreshGuessSwatch();
+  }
+})();
+</script>
+</body>
+</html>
